@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/BmsDiv.App/BmsDiv.App.csproj" />
+    <Project Path="src/BmsDiv.Cli/BmsDiv.Cli.csproj" />
+    <Project Path="src/BmsDiv.Core/BmsDiv.Core.csproj" />
+  </Folder>
+</Solution>
