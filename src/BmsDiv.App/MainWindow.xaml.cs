@@ -195,7 +195,7 @@ public sealed partial class MainWindow : Window
                 var chart = BmsChart.Load(path);
                 return (new Grouping(chart), Midi.Inspect(chart));
             });
-            preview.Dispose();
+            preview.Stop();
             (grouping, midi) = loaded;
             updating = true;
             Search.Text = "";
@@ -302,29 +302,29 @@ public sealed partial class MainWindow : Window
             UpdateControls();
     }
 
-    private void OnSoundClick(object sender, ItemClickEventArgs args)
+    private async void OnSoundClick(object sender, ItemClickEventArgs args)
     {
         if (args.ClickedItem is Keysound sound)
-            Play(sound);
+            await PlayAsync(sound);
     }
 
-    private void Play(Keysound sound)
+    private async Task PlayAsync(Keysound sound)
     {
-        try { preview.Play(sound.Path); }
+        try { await preview.PlayAsync(sound.Path); }
         catch (Exception error) { Show(labels["PreviewError"], $"{sound.Name} · {error.Message}", InfoBarSeverity.Warning); }
     }
 
-    private void OnSoundPointer(object sender, PointerRoutedEventArgs args)
+    private async void OnSoundPointer(object sender, PointerRoutedEventArgs args)
     {
         var list = (ListView)sender;
         if (args.GetCurrentPoint(list).Properties.IsMiddleButtonPressed
             && Ancestor<ListViewItem>(args.OriginalSource) is { Content: Keysound sound })
         {
-            Play(sound);
             Search.Text = sound.Stem;
             Search.Focus(FocusState.Programmatic);
             SelectSearchSuffix();
             args.Handled = true;
+            await PlayAsync(sound);
         }
     }
 
