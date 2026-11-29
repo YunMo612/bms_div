@@ -1,4 +1,3 @@
-using NAudio.Vorbis;
 using NAudio.Wave;
 
 namespace BmsDiv.App;
@@ -20,7 +19,7 @@ internal sealed class AudioPreview : IDisposable
         pending = request;
         try
         {
-            using var clip = await Task.Run(() => new BufferedPreview(path, stream.WaveFormat, request.Token), request.Token);
+            using var clip = await Task.Run(() => new BufferedPreview(path, request.Token), request.Token);
             request.Token.ThrowIfCancellationRequested();
             stream.Select(clip.Buffer);
             StartOutput();
@@ -78,7 +77,7 @@ internal sealed class AudioPreview : IDisposable
     {
         private BufferedWaveProvider? selected;
 
-        public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(48_000, 2);
+        public WaveFormat WaveFormat => PreviewAudioReader.Format;
 
         public void Select(BufferedWaveProvider? source) => Volatile.Write(ref selected, source);
 
@@ -96,22 +95,19 @@ internal sealed class AudioPreview : IDisposable
 
     private sealed class BufferedPreview : IDisposable
     {
-        private readonly WaveStream reader;
-        private readonly MediaFoundationResampler? resampler;
+        private readonly PreviewAudioReader reader;
         private readonly byte[] block;
 
-        public BufferedPreview(string path, WaveFormat format, CancellationToken cancellation)
+        public BufferedPreview(string path, CancellationToken cancellation)
         {
+            var format = PreviewAudioReader.Format;
             Buffer = new BufferedWaveProvider(format) { BufferDuration = TimeSpan.FromSeconds(2), ReadFully = true };
             block = new byte[format.ConvertLatencyToByteSize(500)];
 
-            reader = Path.GetExtension(path).Equals(".ogg", StringComparison.OrdinalIgnoreCase)
-                ? new VorbisWaveReader(path) : new AudioFileReader(path);
+            cancellation.ThrowIfCancellationRequested();
+            reader = new PreviewAudioReader(path);
             try
             {
-                if (!format.Equals(reader.WaveFormat))
-                    resampler = new MediaFoundationResampler(reader, format) { ResamplerQuality = 60 };
-                cancellation.ThrowIfCancellationRequested();
                 if (!ReadBlock())
                     throw new InvalidDataException("The audio file contains no playable samples.");
             }
@@ -138,16 +134,11 @@ internal sealed class AudioPreview : IDisposable
 
         private bool ReadBlock()
         {
-            IWaveProvider source = resampler is null ? reader : resampler;
-            var count = source.Read(block, 0, block.Length);
+            var count = reader.Read(block, 0, block.Length);
             Buffer.AddSamples(block, 0, count);
             return count > 0;
         }
 
-        public void Dispose()
-        {
-            resampler?.Dispose();
-            reader.Dispose();
-        }
+        public void Dispose() => reader.Dispose();
     }
 }

@@ -1,8 +1,10 @@
 <p align="center">
-  <a href="#zh">简体中文</a> · <a href="#ja">日本語</a> · <a href="#en">English</a>
+  <a href="#zh">简体中文</a> · <a href="#ja">日本語</a> · <a href="#en">English</a> · <a href="#benchmark">性能 / Benchmark</a>
 </p>
 
 # BMS_div
+
+[Windows x64 下载 · ダウンロード · Download](https://github.com/YunMo612/bms_div/releases/latest)
 
 <a id="zh"></a>
 
@@ -15,6 +17,8 @@ BMS_div 是一款基于 .NET 10 和 WinUI 3 的 Windows 键音整理工具。打
 ### 主要功能
 
 - 按文件名自动分组，或通过关键词和多选手动移动键音。支持重命名、合并、解散分组以及撤销和重做。
+- 单键音试听在后台缓冲并复用输出设备。点击「预览整谱」可试听包含速度变化和停顿的 BGM 与所有键音，支持暂停、停止和跳转。首次预览并行解码音源，再次打开当前谱面的预览会复用合成结果。
+- 同目录的同曲谱面可在难度下拉列表中选择。含 `#RANDOM` 或 `#SETRANDOM` 的谱面可选择「解析差分」或「原样读取」，每个随机区块也可直接点选分支。加载后可通过「切换差分」重新选择，相同 ID 和音频文件的键音会保留分组。
 - 通过「分组配置」导入和导出 JSON，支持原 Python 版生成的分组配置。
 - 导出分组 BMS，保留源谱面编码和素材路径。每个分组写成一个 BMS 文件，保存在源谱面旁边。
 - 导出 REAPER `.rpp` 工程，保留分组和键音时间轴，可勾选「RPP 附带 MIDI 轨」。
@@ -64,6 +68,8 @@ BMS_div は .NET 10 と WinUI 3 で作られた Windows 用のキー音整理ツ
 ### 主な機能
 
 - ファイル名による自動分類のほか、キーワード検索や複数選択でキー音を移動できます。グループの名前変更、統合、解除、元に戻す操作とやり直しに対応します。
+- キー音の試聴はバックグラウンドでバッファリングします。「譜面全体を試聴」では BPM 変化と停止を含めて BGM とキー音を再生し、一時停止、停止、シークができます。初回は音源を並列処理し、同じ譜面の再試聴では合成結果を再利用します。
+- 同じフォルダー内にある同曲の難易度や、`#RANDOM` の分岐は一覧から選べます。「譜面を切り替え」で読み込み後も変更でき、ID と音声ファイルが同じキー音のグループ分けは引き継がれます。
 - グループ設定を JSON で読み込み・出力できます。旧 Python 版で作成した設定も読み込めます。
 - 元の文字コードと素材パスを保ったまま、グループ別 BMS を元の譜面と同じフォルダーに出力できます。
 - グループとキー音の配置を保持した REAPER `.rpp` や、音声を同梱した `.dawproject` を出力できます。
@@ -112,6 +118,8 @@ BMS_div is a Windows desktop tool built with .NET 10 and WinUI 3. Open a BMS, BM
 ### Features
 
 - Group keysounds automatically or make selections using keyword search. Move sounds, rename, merge, and disband groups, and undo or redo grouping edits.
+- Keysound previews buffer in the background and reuse the output device. **Preview full chart** plays the BGM and all keysounds with chart tempo changes and stops, with pause, stop, and seek controls. The first preview decodes audio in parallel, and reopening it for the current chart reuses the rendered audio.
+- Choose a difficulty for the same song from the folder and pick `#RANDOM` branches from dropdowns. Use **Switch chart variant** after loading to choose again. Keysounds with the same ID and audio file keep their group assignments.
 - Import and export group configurations as JSON. The app can read configurations created by the original Python version.
 - Export one BMS file per group beside the source chart, preserving its encoding and asset paths.
 - Export REAPER `.rpp` projects with the original keysound placement and optional MIDI tracks.
@@ -150,6 +158,31 @@ The [MIDI filename format](#midi) applies to both standalone `.mid` files and RP
 
 ---
 
+<a id="benchmark"></a>
+
+## 性能对比 · 性能比較 · Benchmark
+
+`[Clue]Random / _random_d4.bms`，Windows 11 x64，AMD Ryzen 5 2600。对照组使用仓库中的原版 Python GUI 和 CLI（Python 3.13.15、pygame 2.6.1）。
+
+| 操作 / 操作 / Operation | .NET 1.1.0 | Python |
+| --- | ---: | ---: |
+| GUI 加载谱面 / 譜面の読み込み / Load chart (3× median) | **0.47 s** | 14.78 s |
+| GUI 导出 / 出力 / Export DAWproject (1×) | **1.97 s** | 3.22 s |
+| CLI 读取谱面 / 譜面の読み込み / Inspect chart (3× median) | **0.87 s** | 11.79 s |
+| CLI 导出 / 出力 / Export DAWproject (3× median) | **2.37 s** | 13.45 s |
+
+两版均原样读取全部分支，导出的工程均含 3,456 个键音片段和 1,145 个音频文件。GUI 计时从文件路径确定后开始，原版会预读所有键音，.NET 版按需加载。CLI 计时包含进程启动和退出。
+
+両版とも全分岐をそのまま読み込み、3,456 個のクリップと 1,145 個の音声ファイルを出力しました。GUI の計測はファイルのパスが決まってから開始します。Python 版はキー音を事前に読み込み、.NET 版は必要に応じて読み込みます。CLI の計測にはプロセスの起動と終了を含みます。
+
+Both versions loaded all branches as written and exported 3,456 clips with 1,145 audio files. GUI timing starts after the file path is selected. Python preloads all keysounds while .NET loads them on demand. CLI timing includes process startup and exit.
+
+.NET 整谱预览另行测量。固定第 28 个随机区块为分支 25，其余区块为分支 1，首次合成 **2 分 15 秒**音频耗时 **9.72 秒**。
+
+.NET の全譜面プレビューは別に計測しました。第 28 区画を分岐 25、それ以外を分岐 1 に固定した場合、2 分 15 秒の音声の初回合成に 9.72 秒かかりました。
+
+Full-chart preview was timed separately in .NET. With block 28 set to branch 25 and every other block set to branch 1, the first render of 2 minutes 15 seconds of audio took 9.72 seconds.
+
 <a id="build"></a>
 
 ## 构建与发布 · ビルドと発行 · Build and publish
@@ -179,6 +212,10 @@ Run these commands from the repository root. To run from source, replace the exe
 # 读取谱面 / 譜面の読み込み / Inspect a chart
 .\dist\cli-win-x64\BmsDiv.Cli.exe "path/to/chart.bms"
 
+# 解析差分 / 分岐を解析 / Resolve chart branches
+.\dist\cli-win-x64\BmsDiv.Cli.exe "path/to/chart.bms" --parse-branches
+.\dist\cli-win-x64\BmsDiv.Cli.exe "path/to/chart.bms" --branch 1=2
+
 # 分组 BMS / グループ別 BMS / Grouped BMS
 .\dist\cli-win-x64\BmsDiv.Cli.exe "path/to/chart.bms" groups.json -o bms
 
@@ -199,6 +236,12 @@ Run these commands from the repository root. To run from source, replace the exe
 ```
 
 `--lang` / `BMS_DIV_LANG` → `zh` / `ja` / `en`
+
+`--branch BLOCK=VALUE` 可重复使用。区块编号从 1 开始，按文件里的 `#RANDOM` 声明顺序排列。解析后，整谱预览和导出都使用选定分支。
+
+`--branch BLOCK=VALUE` は複数回指定できます。区画番号はファイル内の `#RANDOM` の出現順で、1 から始まります。解析した分岐を試聴と出力の両方に使用します。
+
+Repeat `--branch BLOCK=VALUE` to select multiple blocks. Blocks are numbered from 1 in the order of the `#RANDOM` declarations. Preview and export use the resolved branches.
 
 <a id="midi"></a>
 

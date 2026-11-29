@@ -12,6 +12,8 @@ try
     var files = new List<string>();
     string? format = null, output = null, rpp = null;
     var includeMidi = false;
+    var resolveBranches = false;
+    var branches = new Dictionary<int, int>();
     var help = args.Length == 0;
     var version = false;
     var positional = false;
@@ -33,6 +35,17 @@ try
                 case "--out": output = Value(); break;
                 case "--rpp2midi": rpp = Value(); break;
                 case "--midi": includeMidi = true; break;
+                case "--parse-branches": resolveBranches = true; break;
+                case "--branch":
+                    var pair = Value().Split('=', 2);
+                    if (pair.Length != 2 || !int.TryParse(pair[0], NumberStyles.None, CultureInfo.InvariantCulture, out var block)
+                        || !int.TryParse(pair[1], NumberStyles.None, CultureInfo.InvariantCulture, out var choice)
+                        || block < 1 || choice < 1)
+                        throw new ArgumentException("--branch expects BLOCK=VALUE with positive integers.");
+                    if (!branches.TryAdd(block, choice))
+                        throw new ArgumentException($"Multiple values were supplied for #RANDOM block {block}.");
+                    resolveBranches = true;
+                    break;
                 case "--lang":
                     language = Value().ToLowerInvariant();
                     if (language is not ("zh" or "ja" or "en"))
@@ -44,7 +57,7 @@ try
     }
     if (version)
     {
-        Console.WriteLine("BMS_div .NET 1.0");
+        Console.WriteLine($"BMS_div .NET {typeof(Program).Assembly.GetName().Version?.ToString(3)}");
         return 0;
     }
     if (help)
@@ -52,6 +65,7 @@ try
         Console.WriteLine(T("用法", "使い方", "Usage"));
         Console.WriteLine("""
             BmsDiv.Cli <chart.bms> [groups.json] [-o bms|rpp|dawproject|mid] [--midi] [--out PATH]
+                [--parse-branches] [--branch BLOCK=VALUE ...]
             BmsDiv.Cli --rpp2midi <project.rpp> [--out PATH]
             BmsDiv.Cli [--lang zh|ja|en] [--help|--version]
             """);
@@ -59,7 +73,7 @@ try
     }
     if (rpp is not null)
     {
-        if (files.Count != 0 || format is not null || includeMidi)
+        if (files.Count != 0 || format is not null || includeMidi || resolveBranches)
             throw new ArgumentException("--rpp2midi only takes an input RPP and optional --out.");
         Print(BmsExports.AddMidiToRpp(rpp, output));
         return 0;
@@ -72,13 +86,24 @@ try
         throw new ArgumentException("--out requires an export format.");
     if (files.Count == 0)
     {
-        if (format is not null)
-            throw new ArgumentException("A BMS file is required for export.");
+        if (format is not null || resolveBranches)
+            throw new ArgumentException("A BMS file is required for export or branch parsing.");
         Console.WriteLine($"BMS_DIV_LANG={language}");
         return 0;
     }
 
-    var chart = BmsChart.Load(files[0]);
+    var chart = BmsChart.Load(files[0], resolveBranches, branches);
+    if (chart.HasBranches)
+    {
+        if (chart.BranchesResolved)
+        {
+            var selections = string.Join(", ", chart.BranchSelections.Select(selection => $"{selection.Block.Index}={selection.Value}"));
+            Console.WriteLine(T("已解析差分", "分岐を解析しました", "Resolved chart branches")
+                + (selections.Length > 0 ? $" · {selections}" : ""));
+        }
+        else
+            Console.WriteLine(T("原样保留全部分支", "すべての分岐をそのまま保持", "All chart branches kept as written"));
+    }
     var groups = new Grouping(chart);
     var stats = Midi.Inspect(chart);
     Console.WriteLine(T($"可转 MIDI 键音 {stats.Timed}/{stats.Total}，跳过 one-shot {stats.OneShots} 个",

@@ -16,17 +16,38 @@ public sealed class Grouping
     private Dictionary<string, IReadOnlyList<string>> groups = new(StringComparer.Ordinal);
     private HashSet<string> assigned = new(StringComparer.OrdinalIgnoreCase);
 
-    public Grouping(BmsChart chart)
+    public Grouping(BmsChart chart, IReadOnlyDictionary<string, IReadOnlyList<string>>? previousAssignments = null)
     {
         Chart = chart;
-        if (chart.Keysounds.Values.All(sound => IndexName.IsMatch(sound.Stem)))
-            return;
+        var automatic = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        if (!chart.Keysounds.Values.All(sound => IndexName.IsMatch(sound.Stem)))
+        {
+            automatic = chart.Keysounds.Values.GroupBy(sound => Family(sound.Stem))
+                .Where(family => family.Key is not null && family.Count() >= 2)
+                .ToDictionary(family => family.Key!, family => family.Select(sound => sound.Id).ToList());
+        }
 
-        var automatic = chart.Keysounds.Values.GroupBy(sound => Family(sound.Stem))
-            .Where(family => family.Key is not null && family.Count() >= 2)
-            .ToDictionary(family => family.Key!, family => (IReadOnlyList<string>)family.Select(sound => sound.Id).ToArray());
-        if (automatic.Count > 0)
-            Commit(automatic);
+        if (previousAssignments is not null)
+        {
+            foreach (var members in automatic.Values)
+                members.RemoveAll(previousAssignments.ContainsKey);
+            foreach (var (id, names) in previousAssignments)
+            {
+                if (!chart.Keysounds.ContainsKey(id))
+                    continue;
+                foreach (var name in names)
+                {
+                    if (!automatic.TryGetValue(name, out var members))
+                        automatic.Add(name, members = []);
+                    members.Add(id);
+                }
+            }
+        }
+
+        var nonempty = automatic.Where(group => group.Value.Count > 0)
+            .ToDictionary(group => group.Key, group => (IReadOnlyList<string>)group.Value.ToArray());
+        if (nonempty.Count > 0)
+            Commit(nonempty);
     }
 
     public BmsChart Chart { get; }

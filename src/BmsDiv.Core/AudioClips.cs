@@ -8,11 +8,12 @@ internal sealed class AudioClips
     public Dictionary<string, List<AudioClip>> ById { get; } = new(StringComparer.OrdinalIgnoreCase);
     public List<string> Warnings { get; } = [];
 
-    public static AudioClips Build(BmsChart chart, Timeline timeline)
+    public static AudioClips Build(BmsChart chart, Timeline timeline, CancellationToken cancellation = default)
     {
         var result = new AudioClips();
         foreach (var pathGroup in timeline.Triggers.GroupBy(trigger => chart.Keysounds[trigger.Id].Path, StringComparer.OrdinalIgnoreCase))
         {
+            cancellation.ThrowIfCancellationRequested();
             AudioInfo info;
             try
             {

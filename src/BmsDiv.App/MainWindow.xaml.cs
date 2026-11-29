@@ -33,7 +33,11 @@ public sealed partial class MainWindow : Window
         SystemBackdrop = new MicaBackdrop();
         var area = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).WorkArea;
         AppWindow.Resize(new Windows.Graphics.SizeInt32(Math.Min(1180, area.Width), Math.Min(780, area.Height)));
-        Closed += (_, _) => preview.Dispose();
+        Closed += (_, _) =>
+        {
+            ResetChartPreview(discardAudio: true);
+            preview.Dispose();
+        };
         AddShortcut(VirtualKey.O, VirtualKeyModifiers.Control, () => _ = OpenAsync());
         AddShortcut(VirtualKey.Z, VirtualKeyModifiers.Control, () => OnUndo(this, new()));
         AddShortcut(VirtualKey.Y, VirtualKeyModifiers.Control, () => OnRedo(this, new()));
@@ -103,6 +107,7 @@ public sealed partial class MainWindow : Window
         ChartName.Text = grouping is null ? labels["NoChart"] : Path.GetFileName(grouping.Chart.Path);
         ChartSummary.Text = grouping is null ? labels["Drop"] : labels.Format("ChartSummary",
             grouping.Chart.Keysounds.Count, grouping.Chart.InitialBpm, grouping.Chart.Encoding.WebName);
+        UpdateBranchSummary(grouping?.Chart);
         ToolTipService.SetToolTip(ChartName, grouping?.Chart.Path);
         Status.Text = busy ? labels[loading ? "Loading" : "Working"] : midi is null ? labels["Ready"] :
             midi.Total == 0 ? labels["NoChartSounds"] : canMidi || midi.OneShots > 0
@@ -136,6 +141,7 @@ public sealed partial class MainWindow : Window
         MergeGroups.IsEnabled = active && SelectedGroups.Length > 1;
         Progress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         Progress.IsActive = busy;
+        UpdateChartPreviewControls();
     }
 
     private void Refresh(string? selectedGroup = null)
@@ -182,7 +188,7 @@ public sealed partial class MainWindow : Window
         catch (Exception error) { Show(labels["Error"], error.Message, InfoBarSeverity.Error); }
     }
 
-    private async Task LoadAsync(string path)
+    private async Task LoadAsync(string path, bool switchVariant = false)
     {
         if (busy)
             return;
@@ -190,16 +196,27 @@ public sealed partial class MainWindow : Window
         loading = true;
         await RunAsync(async () =>
         {
+            var variants = switchVariant && chartVariants is not null ? chartVariants
+                : await Task.Run(() => ChartVariantSet.Open(path, Extensions));
+            var chart = await ParseChartAsync(variants, path, switchVariant ? grouping?.Chart : null);
+            if (chart is null || ReferenceEquals(chart, grouping?.Chart))
+                return;
+            if (switchVariant && grouping is not null)
+                variants.Remember(grouping);
             var loaded = await Task.Run(() =>
             {
-                var chart = BmsChart.Load(path);
-                return (new Grouping(chart), Midi.Inspect(chart));
+                return (new Grouping(chart, switchVariant ? variants.AssignmentsFor(chart) : null), Midi.Inspect(chart));
             });
             preview.Stop();
+            ResetChartPreview(discardAudio: true);
+            chartVariants = variants;
             (grouping, midi) = loaded;
             updating = true;
-            Search.Text = "";
-            IncludeMidi.IsChecked = true;
+            if (!switchVariant)
+            {
+                Search.Text = "";
+                IncludeMidi.IsChecked = true;
+            }
             smartSelection = null;
             Refresh();
         });
@@ -310,6 +327,7 @@ public sealed partial class MainWindow : Window
 
     private async Task PlayAsync(Keysound sound)
     {
+        PauseChartForKeysound();
         try { await preview.PlayAsync(sound.Path); }
         catch (Exception error) { Show(labels["PreviewError"], $"{sound.Name} · {error.Message}", InfoBarSeverity.Warning); }
     }
